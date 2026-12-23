@@ -1,0 +1,55 @@
+name: Build ArmorPaint for iPad
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Generate iOS project
+        working-directory: paint
+        run: |
+          xcodebuild -version
+          ../base/make --target ios
+
+      - name: Compile ArmorPaint
+        working-directory: paint
+        run: |
+          set -euo pipefail
+          PROJECT=$(find build -name '*.xcodeproj' -print -quit)
+          test -n "$PROJECT"
+          xcodebuild -project "$PROJECT" \
+            -configuration Release \
+            -sdk iphoneos \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/ios-output" \
+            build
+
+      - name: Create IPA
+        run: |
+          set -euo pipefail
+          APP=$(find "$RUNNER_TEMP/ios-output" -name '*.app' -type d -print -quit)
+          test -n "$APP"
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
+          cd "$RUNNER_TEMP/ipa"
+          zip -qry "$GITHUB_WORKSPACE/ArmorPaint-iPad.ipa" Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArmorPaint-iPad
+          path: ArmorPaint-iPad.ipa
+          if-no-files-found: error
